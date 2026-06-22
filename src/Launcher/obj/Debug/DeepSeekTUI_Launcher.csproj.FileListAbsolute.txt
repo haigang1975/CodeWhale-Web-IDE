@@ -1,0 +1,9 @@
+E:\WorkBuddyWork\2026-06-17-11-33-11\DeepSeekTUI_Launcher\bin\Debug\DeepSeekTUI_Launcher.exe.config
+E:\WorkBuddyWork\2026-06-17-11-33-11\DeepSeekTUI_Launcher\bin\Debug\DeepSeekTUI_Launcher.exe
+E:\WorkBuddyWork\2026-06-17-11-33-11\DeepSeekTUI_Launcher\bin\Debug\DeepSeekTUI_Launcher.pdb
+E:\WorkBuddyWork\2026-06-17-11-33-11\DeepSeekTUI_Launcher\obj\Debug\DeepSeekTUI_Launcher.csprojAssemblyReference.cache
+E:\WorkBuddyWork\2026-06-17-11-33-11\DeepSeekTUI_Launcher\obj\Debug\DeepSeekTUI_Launcher.MainForm.resources
+E:\WorkBuddyWork\2026-06-17-11-33-11\DeepSeekTUI_Launcher\obj\Debug\DeepSeekTUI_Launcher.csproj.GenerateResource.cache
+E:\WorkBuddyWork\2026-06-17-11-33-11\DeepSeekTUI_Launcher\obj\Debug\DeepSeekTUI_Launcher.csproj.CoreCompileInputs.cache
+E:\WorkBuddyWork\2026-06-17-11-33-11\DeepSeekTUI_Launcher\obj\Debug\DeepSeekTUI_Launcher.exe
+E:\WorkBuddyWork\2026-06-17-11-33-11\DeepSeekTUI_Launcher\obj\Debug\DeepSeekTUI_Launcher.pdb

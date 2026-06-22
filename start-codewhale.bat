@@ -1,0 +1,1 @@
+"C:\Users\haigang\Desktop\DeepSeek TUI\codewhale-windows-x64-portable\codewhale.exe" serve --http --auth-token dst_039184bf74b840abb725cba2f249e4dcec21e834e68348ce833b7858e8154ab0

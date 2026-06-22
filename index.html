@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Codewhale Web IDE</title>
+<link rel="icon" href="data:;base64,iVBORw0KGgo=">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg0:#0d1117; --bg1:#161b22; --bg2:#21262d; --border:#30363d;
+    --text:#c9d1d9; --muted:#8b949e; --blue:#58a6ff; --green:#56d364;
+    --yellow:#e3b341; --red:#f85149; --purple:#bc8cff; --cyan:#79c0ff;
+    --accent:#1f6feb; --orange:#f0883e;
+  }
+  body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg0); color:var(--text); height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+
+  /* ── Header ── */
+  header { display:flex; align-items:center; gap:12px; padding:10px 16px; background:var(--bg1); border-bottom:1px solid var(--border); flex-shrink:0; }
+  header h1 { font-size:15px; font-weight:600; color:var(--blue); white-space:nowrap; }
+  .thread-label { font-size:11px; color:var(--muted); padding:3px 8px; background:var(--bg2); border-radius:4px; border:1px solid var(--border); max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .spacer { flex:1; }
+
+  /* Mode pills */
+  .mode-pills { display:flex; gap:6px; }
+  .mode-pill {
+    padding:4px 14px; border-radius:20px; border:2px solid var(--border);
+    background:var(--bg2); color:var(--muted); font-size:12px; cursor:pointer;
+    transition:all .2s; font-weight:600; position:relative;
+  }
+  .mode-pill:hover { opacity:.9; }
+  /* 高亮状态 */
+  .mode-pill.active-plan  { border-color:var(--green);  color:var(--green);  background:#0d2318; box-shadow:0 0 8px rgba(86,211,100,.25); }
+  .mode-pill.active-agent { border-color:var(--blue);   color:var(--blue);   background:#0d1b2e; box-shadow:0 0 8px rgba(88,166,255,.25); }
+  .mode-pill.active-yolo  { border-color:var(--yellow); color:var(--yellow); background:#2b2000; box-shadow:0 0 8px rgba(227,179,65,.25); }
+  /* Tooltip */
+  .mode-pill .tip {
+    display:none; position:absolute; top:calc(100% + 8px); left:50%;
+    transform:translateX(-50%);
+    background:#1a1a2e; color:var(--text); font-size:11px; font-weight:400;
+    padding:6px 10px; border-radius:6px; white-space:nowrap;
+    border:1px solid var(--border); z-index:100; line-height:1.5;
+    box-shadow:0 4px 12px rgba(0,0,0,.5);
+    pointer-events:none;
+  }
+  /* 小三角 */
+  .mode-pill .tip::before {
+    content:''; position:absolute; bottom:100%; left:50%; transform:translateX(-50%);
+    border:5px solid transparent; border-bottom-color:var(--border);
+  }
+  .mode-pill .tip::after {
+    content:''; position:absolute; bottom:100%; left:50%; transform:translateX(-50%);
+    margin-bottom:-1px;
+    border:5px solid transparent; border-bottom-color:#1a1a2e;
+  }
+  .mode-pill:hover .tip { display:block; }
+
+  #btnNew { padding:4px 12px; border-radius:6px; border:1px solid var(--border); background:var(--bg2); color:var(--muted); font-size:12px; cursor:pointer; white-space:nowrap; }
+  #btnNew:hover { border-color:var(--blue); color:var(--blue); }
+
+  /* ── Chat ── */
+  #chat { flex:1; overflow-y:auto; padding:16px 20px; display:flex; flex-direction:column; gap:14px; }
+  #chat::-webkit-scrollbar { width:5px; }
+  #chat::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+
+  .msg { display:flex; gap:10px; animation:fadeIn .2s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
+
+  .msg-avatar { width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:14px; flex-shrink:0; margin-top:2px; }
+  .msg.user .msg-avatar { background:var(--accent); }
+  .msg.bot  .msg-avatar { background:var(--bg2); border:1px solid var(--border); }
+  .msg.sys  .msg-avatar { background:var(--bg2); border:1px solid var(--border); }
+  .msg.err  .msg-avatar { background:#3d1a1a; border:1px solid var(--red); }
+
+  .msg-body { flex:1; min-width:0; }
+  .msg-meta { font-size:11px; color:var(--muted); margin-bottom:5px; display:flex; align-items:center; gap:8px; }
+  .msg-meta .badge { font-size:10px; padding:1px 6px; border-radius:10px; background:var(--bg2); border:1px solid var(--border); }
+  .badge.plan  { border-color:var(--green);  color:var(--green); }
+  .badge.agent { border-color:var(--blue);   color:var(--blue); }
+  .badge.yolo  { border-color:var(--yellow); color:var(--yellow); }
+
+  .msg-content { font-size:13.5px; line-height:1.7; white-space:pre-wrap; word-break:break-word; }
+  .msg.user .msg-content { color:#a8d8ff; background:rgba(31,111,235,.12); padding:8px 12px; border-radius:0 8px 8px 8px; border:1px solid rgba(31,111,235,.25); }
+  .msg.bot  .msg-content { color:var(--text); }
+  .msg.sys  .msg-content { color:var(--muted); font-style:italic; font-size:12px; }
+  .msg.err  .msg-content { color:var(--red); }
+
+  /* Tool call block */
+  .tool-block { margin-top:8px; padding:8px 12px; background:var(--bg2); border-radius:6px; border-left:3px solid var(--purple); font-size:12px; color:var(--purple); font-family:'Courier New',monospace; line-height:1.5; }
+  .tool-block .tool-name { font-weight:700; margin-bottom:2px; }
+  .tool-block .tool-args { color:var(--muted); word-break:break-all; }
+
+  /* ── Approval card ── */
+  .approval-card {
+    margin-top:10px; border:1px solid var(--yellow); border-radius:8px;
+    background:#1a1500; overflow:hidden;
+  }
+  .approval-header {
+    padding:8px 12px; background:#2b2000;
+    font-size:12px; font-weight:700; color:var(--yellow);
+    display:flex; align-items:center; gap:6px;
+  }
+  .approval-body { padding:10px 12px; font-size:12.5px; color:var(--text); line-height:1.6; white-space:pre-wrap; word-break:break-word; }
+  .approval-actions { padding:8px 12px; display:flex; gap:8px; border-top:1px solid var(--border); }
+  .btn-approve { padding:6px 18px; border-radius:6px; border:none; cursor:pointer; font-size:13px; font-weight:600; background:var(--green); color:#000; }
+  .btn-reject  { padding:6px 18px; border-radius:6px; border:none; cursor:pointer; font-size:13px; font-weight:600; background:var(--red); color:#fff; }
+  .btn-approve:hover { opacity:.85; }
+  .btn-reject:hover  { opacity:.85; }
+  .approval-card.resolved .approval-actions { display:none; }
+  .approval-card.resolved { opacity:.6; border-color:var(--border); }
+  .approval-result { padding:6px 12px; font-size:12px; font-style:italic; color:var(--muted); border-top:1px solid var(--border); }
+
+  /* Streaming cursor */
+  .cursor::after { content:'▋'; animation:blink .7s infinite; color:var(--blue); }
+  @keyframes blink { 0%,100%{opacity:1}50%{opacity:0} }
+
+  /* ── Status bar ── */
+  #statusBar {
+    display:flex; align-items:center; gap:10px;
+    padding:4px 16px; background:#0a0e14;
+    border-top:1px solid var(--border); font-size:11px; color:var(--muted);
+    flex-shrink:0; min-height:26px;
+  }
+  .sb-state { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--green); transition:background .3s; flex-shrink:0; }
+  .dot.busy    { background:var(--yellow); animation:pulse 1s infinite; }
+  .dot.error   { background:var(--red); }
+  .dot.offline { background:var(--muted); }
+  @keyframes pulse { 0%,100%{opacity:1}50%{opacity:.4} }
+  #statusText { font-weight:600; color:var(--text); }
+  .sb-sep { color:var(--border); user-select:none; }
+  .sb-model { color:var(--cyan); white-space:nowrap; }
+  .sb-mode { padding:1px 7px; border-radius:10px; background:var(--bg2); border:1px solid var(--border); white-space:nowrap; }
+  .sb-spacer { flex:1; }
+  .sb-copy { color:var(--muted); white-space:nowrap; font-size:10.5px; }
+
+  /* ── Markdown rendering in bot messages ── */
+  .md-body { font-size:13.5px; line-height:1.75; color:var(--text); word-break:break-word; }
+  .md-body h1,.md-body h2,.md-body h3,.md-body h4 { margin:.9em 0 .4em; font-weight:700; color:var(--blue); line-height:1.3; }
+  .md-body h1 { font-size:1.25em; border-bottom:1px solid var(--border); padding-bottom:.3em; }
+  .md-body h2 { font-size:1.1em; }
+  .md-body h3 { font-size:1em; color:var(--cyan); }
+  .md-body p  { margin:.5em 0; }
+  .md-body ul,.md-body ol { margin:.4em 0 .4em 1.4em; }
+  .md-body li { margin:.2em 0; }
+  .md-body strong { color:#fff; font-weight:700; }
+  .md-body em { color:var(--yellow); font-style:italic; }
+  .md-body a  { color:var(--blue); text-decoration:underline; }
+  .md-body blockquote { border-left:3px solid var(--accent); margin:.5em 0; padding:.3em .8em; background:rgba(31,111,235,.07); color:var(--muted); border-radius:0 4px 4px 0; }
+  .md-body table { border-collapse:collapse; width:100%; margin:.6em 0; font-size:12.5px; }
+  .md-body th,.md-body td { border:1px solid var(--border); padding:5px 10px; text-align:left; }
+  .md-body th { background:var(--bg2); color:var(--cyan); font-weight:600; }
+  .md-body tr:nth-child(even) { background:rgba(255,255,255,.02); }
+  .md-body code { font-family:'Courier New',monospace; background:var(--bg2); border:1px solid var(--border); padding:1px 5px; border-radius:3px; font-size:.9em; color:var(--orange); }
+  .md-body pre { background:var(--bg2); border:1px solid var(--border); border-radius:6px; padding:12px 14px; overflow-x:auto; margin:.6em 0; position:relative; }
+  .md-body pre code { background:none; border:none; padding:0; color:var(--text); font-size:12.5px; line-height:1.6; }
+  .md-body hr { border:none; border-top:1px solid var(--border); margin:.8em 0; }
+  /* copy button on code blocks */
+  .pre-wrap { position:relative; }
+  .copy-btn { position:absolute; top:6px; right:8px; padding:2px 8px; font-size:11px; background:var(--bg0); border:1px solid var(--border); border-radius:4px; color:var(--muted); cursor:pointer; opacity:0; transition:opacity .15s; }
+  .pre-wrap:hover .copy-btn { opacity:1; }
+  .copy-btn:hover { color:var(--blue); border-color:var(--blue); }
+
+  /* ── 输出文件卡片（Claude 风格） ── */
+  .output-files-section {
+    margin-top:10px; border:1px solid var(--border); border-radius:8px;
+    overflow:hidden; background:var(--bg1);
+  }
+  .output-files-header {
+    padding:8px 12px; background:var(--bg2); border-bottom:1px solid var(--border);
+    font-size:11.5px; color:var(--muted); font-weight:600;
+    display:flex; align-items:center; gap:6px;
+  }
+  .output-files-grid {
+    display:flex; flex-direction:column; gap:0;
+  }
+  .output-file-item {
+    display:flex; align-items:center; gap:10px;
+    padding:10px 14px; text-decoration:none;
+    color:var(--text); transition:background .12s;
+    border-bottom:1px solid var(--border);
+  }
+  .output-file-item:last-child { border-bottom:none; }
+  .output-file-item:hover { background:#0d1b2e; }
+  .output-file-icon { font-size:24px; flex-shrink:0; width:32px; text-align:center; }
+  .output-file-body { flex:1; min-width:0; }
+  .output-file-title { font-size:13px; font-weight:600; color:var(--blue); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .output-file-meta { font-size:11px; color:var(--muted); margin-top:2px; display:flex; gap:10px; }
+  .output-file-dl { font-size:18px; color:var(--muted); flex-shrink:0; transition:color .15s; }
+  .output-file-item:hover .output-file-dl { color:var(--green); }
+
+  /* ── 输入行 ── */
+  .input-row { display:flex; gap:8px; padding:10px 16px; background:var(--bg1); border-top:1px solid var(--border); flex-shrink:0; align-items:flex-end; position:relative; }
+
+  /* ── +号上传按钮 ── */
+  .btn-add-file {
+    width:38px; height:38px; border-radius:50%; border:1px solid var(--border);
+    background:var(--bg2); color:var(--muted); font-size:22px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    flex-shrink:0; transition:border-color .15s, color .15s; line-height:1;
+    padding:0;
+  }
+  .btn-add-file:hover { border-color:var(--blue); color:var(--blue); }
+  .btn-add-file.has-files { border-color:var(--green); color:var(--green); }
+
+  /* ── 对话中上传文件附件 ── */
+  .upload-files-msg {
+    display:flex; flex-direction:column; gap:4px; margin-top:6px;
+  }
+  .upload-file-tag {
+    display:inline-flex; align-items:center; gap:6px;
+    padding:5px 10px; background:rgba(31,111,235,.15);
+    border:1px solid rgba(31,111,235,.25); border-radius:6px;
+    font-size:12px; color:var(--blue); max-width:100%;
+    animation:tagIn .2s ease;
+  }
+  @keyframes tagIn { from{opacity:0;transform:translateX(-6px)} to{opacity:1;transform:none} }
+  .upload-file-tag .tag-icon { font-size:15px; flex-shrink:0; }
+  .upload-file-tag .tag-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .upload-file-tag .tag-size { color:var(--muted); font-size:11px; flex-shrink:0; margin-left:auto; }
+  .upload-file-tag .tag-remove { cursor:pointer; font-size:14px; color:var(--muted); line-height:1; flex-shrink:0; }
+  .upload-file-tag .tag-remove:hover { color:var(--red); }
+  .upload-file-tag.uploading { opacity:.5; border-style:dashed; }
+  #userInput { flex:1; padding:8px 12px; background:var(--bg2); border:1px solid var(--border); border-radius:6px; color:var(--text); font-size:13.5px; outline:none; resize:none; min-height:38px; max-height:120px; overflow-y:auto; font-family:inherit; transition:border-color .15s; line-height:1.5; }
+  #userInput:focus { border-color:var(--blue); }
+  #sendBtn,#stopBtn { padding:0 16px; height:38px; border-radius:6px; border:none; cursor:pointer; font-size:13px; font-weight:600; flex-shrink:0; }
+  #sendBtn { background:var(--accent); color:#fff; }
+  #sendBtn:disabled { opacity:.4; cursor:default; }
+  #stopBtn { background:var(--red); color:#fff; display:none; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🐳 Codewhale</h1>
+  <span class="thread-label" id="threadLabel">— 未连接 —</span>
+  <div class="spacer"></div>
+  <div class="mode-pills">
+    <button class="mode-pill active-plan" id="pill-plan" onclick="setMode('plan')">
+      📋 Plan
+      <span class="tip">规划模式（默认）<br>先制定计划供你审阅<br>确认后才开始执行</span>
+    </button>
+    <button class="mode-pill" id="pill-agent" onclick="setMode('agent')">
+      🤖 Agent
+      <span class="tip">代理模式<br>自主执行任务<br>关键操作仍会请求确认</span>
+    </button>
+    <button class="mode-pill" id="pill-yolo" onclick="setMode('yolo')">
+      ⚡ YOLO
+      <span class="tip">无确认模式<br>跳过所有审批直接执行<br>⚠️ 谨慎：会直接修改文件</span>
+    </button>
+  </div>
+  <button id="btnNew" onclick="newThread()">+ 新对话</button>
+</header>
+
+<div id="chat"></div>
+
+<div class="input-row">
+  <button class="btn-add-file" id="btnAddFile" title="上传文件" onclick="document.getElementById('fileInput').click()">+</button>
+  <input type="file" id="fileInput" multiple hidden accept="*/*">
+  <textarea id="userInput" placeholder="输入需求或指令，Enter 发送，Shift+Enter 换行..." rows="1"></textarea>
+  <button id="sendBtn" onclick="sendText()" disabled>发 送</button>
+  <button id="stopBtn" onclick="stopTurn()">停 止</button>
+</div>
+
+<div id="statusBar">
+  <div class="sb-state">
+    <div class="dot offline" id="dot"></div>
+    <span id="statusText">初始化中</span>
+  </div>
+  <span class="sb-sep">│</span>
+  <span class="sb-model">🤖 大模型：DeepSeek-V4-Pro</span>
+  <span class="sb-sep">│</span>
+  <span class="sb-model" style="color:var(--purple)">🐳 Agent：CodeWhale-0.8.47</span>
+  <span class="sb-sep">│</span>
+  <span class="sb-mode" id="modeIndicator" style="display:none"></span>
+  <div class="sb-spacer"></div>
+  <span class="sb-copy">haigang @ Codewhale Web IDE &nbsp;©&nbsp;2026-06-22</span>
+</div>
+
+<script>
+// ── Markdown 配置 ────────────────────────────────────────────────
+if (typeof marked !== 'undefined') {
+    marked.setOptions({
+        breaks: true,       // 单个换行也渲染为 <br>
+        gfm: true,          // GitHub Flavored Markdown
+    });
+}
+
+function renderMarkdown(el, text) {
+    if (typeof marked === 'undefined' || !text.trim()) {
+        el.textContent = text;
+        return;
+    }
+    // 判断是否含有 markdown 特征（避免普通文本被过度渲染）
+    const hasMd = /^#{1,6}\s|^\s*[-*+]\s|^\s*\d+\.\s|```|`[^`]|\*\*|__|>\s|\|.*\|/m.test(text);
+    if (!hasMd) { el.textContent = text; return; }
+
+    el.classList.add('md-body');
+    el.style.whiteSpace = 'normal';
+    el.innerHTML = marked.parse(text);
+
+    // 给每个 <pre> 加复制按钮
+    el.querySelectorAll('pre').forEach(pre => {
+        const wrap = document.createElement('div');
+        wrap.className = 'pre-wrap';
+        pre.parentNode.insertBefore(wrap, pre);
+        wrap.appendChild(pre);
+        const btn = document.createElement('button');
+        btn.className = 'copy-btn';
+        btn.textContent = '复制';
+        btn.onclick = () => {
+            navigator.clipboard.writeText(pre.querySelector('code')?.textContent || pre.textContent);
+            btn.textContent = '已复制';
+            setTimeout(() => btn.textContent = '复制', 1500);
+        };
+        wrap.appendChild(btn);
+    });
+}
+
+// ── 状态 ─────────────────────────────────────────────────────────
+let threadId = null, currentTurnId = null;
+let sseAbort = null, botMsgEl = null, busy = false;
+let currentMode = 'plan';     // 默认 Plan 模式（CodeWhale 启动默认值）
+let pendingApproval = null;  // { turnId, approvalId, card }
+let lastSeq = 0;             // 已收到的最大事件序号，多轮对话关键
+let rawText = '';            // 当前 turn 累积的原始文本，用于最终 markdown 渲染
+let uploadedFiles = [];      // 已上传的文件列表 [{name, path, size}]
+let outputFileSnapshot = null; // 输出文件快照（turn 开始前的文件集合，用于检测新增文件）
+
+// ── DOM ──────────────────────────────────────────────────────────
+const chat          = document.getElementById('chat');
+const input         = document.getElementById('userInput');
+const sendBtn       = document.getElementById('sendBtn');
+const stopBtn       = document.getElementById('stopBtn');
+const dot           = document.getElementById('dot');
+const statusText    = document.getElementById('statusText');
+const threadLabel   = document.getElementById('threadLabel');
+const modeIndicator = document.getElementById('modeIndicator');
+const btnAddFile    = document.getElementById('btnAddFile');
+const fileInput     = document.getElementById('fileInput');
+
+// ── 工具 ─────────────────────────────────────────────────────────
+function setStatus(text, state = 'ok') {
+    statusText.textContent = text;
+    dot.className = 'dot ' + (state !== 'ok' ? state : '');
+}
+
+function ts() {
+    return new Date().toLocaleTimeString('zh-CN', { hour12: false });
+}
+
+// 添加消息气泡，返回 .msg-content 元素
+function addMsg(role, text, badgeClass) {
+    const icons  = { user:'👤', bot:'🐳', sys:'ℹ️', err:'⚠️' };
+    const labels = { user:'你', bot:'Codewhale', sys:'系统', err:'错误' };
+    const div = document.createElement('div');
+    div.className = `msg ${role}`;
+    const badge = badgeClass ? `<span class="badge ${badgeClass}">${badgeClass.toUpperCase()}</span>` : '';
+    div.innerHTML = `
+      <div class="msg-avatar">${icons[role] || '?'}</div>
+      <div class="msg-body">
+        <div class="msg-meta">${labels[role] || role} ${badge}<span style="font-size:10px;color:var(--muted)">${ts()}</span></div>
+        <div class="msg-content"></div>
+      </div>`;
+    chat.appendChild(div);
+    const el = div.querySelector('.msg-content');
+    el.textContent = text;          // ← 修复1：确保文字立即填入
+    chat.scrollTop = chat.scrollHeight;
+    return el;
+}
+
+async function apiFetch(method, url, body) {
+    const opts = { method, headers: { 'Content-Type': 'application/json' } };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    const r = await fetch(url, opts);
+    let data;
+    try { data = await r.json(); } catch { data = {}; }
+    if (!r.ok) throw new Error(`${r.status}: ${JSON.stringify(data)}`);
+    return data;
+}
+
+// ── 模式切换（Plan / Agent / YOLO）─────────────────────────────
+function setMode(mode, silent = false) {
+    if (!silent && currentMode === mode) {
+        // 再次点击取消模式，回到默认（plan）
+        currentMode = 'plan';
+        document.querySelectorAll('.mode-pill').forEach(p => p.className = 'mode-pill');
+        document.getElementById('pill-plan').className = 'mode-pill active-plan';
+        updateModeIndicator('plan');
+        sendModeCmd('plan');
+        return;
+    }
+    currentMode = mode;
+    document.querySelectorAll('.mode-pill').forEach(p => p.className = 'mode-pill');
+    document.getElementById(`pill-${mode}`).className = `mode-pill active-${mode}`;
+    updateModeIndicator(mode);
+    if (!silent && threadId) sendModeCmd(mode);
+}
+
+function updateModeIndicator(mode) {
+    const colors = { plan: 'var(--green)', agent: 'var(--blue)', yolo: 'var(--yellow)' };
+    modeIndicator.style.display = '';
+    modeIndicator.textContent = mode.toUpperCase() + ' 模式';
+    modeIndicator.style.borderColor = colors[mode] || 'var(--border)';
+    modeIndicator.style.color = colors[mode] || 'var(--muted)';
+}
+
+async function sendModeCmd(mode) {
+    if (!threadId || busy) return;
+    const cmd = mode ? `/${mode}` : '/default';
+    try {
+        await apiFetch('POST', `/api/threads/${threadId}/turns`, { prompt: cmd });
+        addMsg('sys', `已切换到 ${mode ? mode.toUpperCase() : '默认'} 模式`);
+    } catch(e) {
+        addMsg('err', `模式切换失败：${e.message}`);
+    }
+}
+
+// ── 文件上传（通过+号按钮触发） ─────────────────────────────────
+// 上传文件在对话中作为用户消息展示（Claude 风格）
+let uploadMsgEl = null;       // 当前对话中展示上传文件的用户消息元素
+let uploadMsgContentEl = null; // 文件标签容器
+
+fileInput.addEventListener('change', () => {
+    const files = Array.from(fileInput.files);
+    if (files.length > 0) handleFiles(files);
+    fileInput.value = '';
+});
+
+async function handleFiles(files) {
+    const MAX_SIZE = 50 * 1024 * 1024;
+    const valid = files.filter(f => {
+        if (f.size > MAX_SIZE) {
+            addMsg('sys', `文件 "${f.name}" 超过 50MB 限制，已跳过`);
+            return false;
+        }
+        return true;
+    });
+    if (valid.length === 0) return;
+
+    // 先添加临时占位（显示上传中）
+    const tempChips = valid.map(f => ({ name: f.name, path: null, size: f.size, uploading: true }));
+    const beforeCount = uploadedFiles.length;
+    uploadedFiles.push(...tempChips);
+    refreshUploadMessage();
+
+    const formData = new FormData();
+    valid.forEach(f => formData.append('files', f));
+
+    try {
+        const resp = await fetch('/api/upload', { method: 'POST', body: formData });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || '上传失败');
+
+        // 移除临时占位，替换为真实路径
+        uploadedFiles = uploadedFiles.filter(f => !f.uploading);
+        for (const f of data.files) {
+            uploadedFiles.push({ name: f.originalName, path: f.savedPath, size: f.size });
+        }
+        refreshUploadMessage();
+    } catch (e) {
+        uploadedFiles = uploadedFiles.filter(f => !f.uploading);
+        refreshUploadMessage();
+        addMsg('err', '文件上传失败：' + e.message);
+    }
+}
+
+// 刷新/创建对话中的上传文件消息
+function refreshUploadMessage() {
+    if (uploadedFiles.length === 0) {
+        // 没有文件了，移除消息
+        if (uploadMsgEl) {
+            uploadMsgEl.remove();
+            uploadMsgEl = null;
+            uploadMsgContentEl = null;
+        }
+        updateAddBtnState();
+        return;
+    }
+
+    // 还没有消息，创建一条
+    if (!uploadMsgEl) {
+        const icons  = { user:'👤' };
+        const div = document.createElement('div');
+        div.className = 'msg user';
+        div.innerHTML = `
+          <div class="msg-avatar">${icons.user}</div>
+          <div class="msg-body">
+            <div class="msg-meta">你 <span style="font-size:10px;color:var(--muted)">${ts()}</span></div>
+            <div class="msg-content">
+              <div style="margin-bottom:4px;">📎 已上传 ${uploadedFiles.length} 个文件</div>
+              <div class="upload-files-msg"></div>
+            </div>
+          </div>`;
+        chat.appendChild(div);
+        uploadMsgEl = div;
+        uploadMsgContentEl = div.querySelector('.upload-files-msg');
+    } else {
+        // 更新消息头部计数和文件列表
+        const headerEl = uploadMsgEl.querySelector('.msg-content');
+        if (headerEl) {
+            const countStr = `📎 已上传 ${uploadedFiles.length} 个文件`;
+            const firstChild = headerEl.firstChild;
+            if (firstChild && firstChild.nodeType === 3) {
+                // It's a text node, update it
+                firstChild.textContent = countStr;
+            } else if (headerEl.querySelector('div')) {
+                headerEl.querySelector('div').textContent = countStr;
+            }
+        }
+    }
+
+    // 渲染文件标签
+    uploadMsgContentEl.innerHTML = uploadedFiles.map((f, i) => {
+        const cls = f.uploading ? 'upload-file-tag uploading' : 'upload-file-tag';
+        const icon = fileIcon(f.name);
+        const name = escHtml(f.name);
+        const size = f.size ? fmtSize(f.size) : '';
+        return `<div class="${cls}">
+            <span class="tag-icon">${icon}</span>
+            <span class="tag-name" title="${name}">${name}</span>
+            ${size ? `<span class="tag-size">${size}</span>` : ''}
+            <span class="tag-remove" onclick="removeUploadedFile(${i}, event)" title="移除">✕</span>
+        </div>`;
+    }).join('');
+
+    chat.scrollTop = chat.scrollHeight;
+    updateAddBtnState();
+}
+
+function removeUploadedFile(index, event) {
+    if (event) { event.stopPropagation(); event.preventDefault(); }
+    uploadedFiles.splice(index, 1);
+    refreshUploadMessage();
+}
+
+function updateAddBtnState() {
+    btnAddFile.classList.toggle('has-files', uploadedFiles.length > 0);
+}
+
+// ── 提示词构建 ─────────────────────────────────────────────────
+// PDF 输出指令（始终附加）
+const PDF_OUTPUT_INSTRUCTION = `【输出要求】当需要生成输出文件时，请默认使用PDF格式输出，将所有输出文件保存到当前工程目录下的 output 文件夹中。`;
+
+function buildSystemPrompts() {
+    const parts = [];
+
+    // 上传文件引用提示词
+    if (uploadedFiles.length > 0 && uploadedFiles.some(f => !f.uploading)) {
+        const lines = ['请仔细阅读以下上传文件：'];
+        uploadedFiles.filter(f => !f.uploading).forEach(f => {
+            lines.push(`- ${f.path}`);
+        });
+        parts.push(lines.join('\n'));
+    }
+
+    // PDF 输出指令（始终添加）
+    parts.push(PDF_OUTPUT_INSTRUCTION);
+
+    return parts.join('\n\n');
+}
+
+function getEffectivePrompt(userText) {
+    let effective = userText.trim();
+    if (!effective) return '';
+
+    const systemPart = buildSystemPrompts();
+    if (systemPart) {
+        effective = systemPart + '\n\n' + effective;
+    }
+    return effective;
+}
+
+// ── 初始化 ───────────────────────────────────────────────────────
+async function init() {
+    setStatus('连接中...', 'busy');
+    try {
+        await apiFetch('GET', '/api/health');
+        await newThread();
+    } catch(e) {
+        setStatus('连接失败', 'error');
+        addMsg('err', '无法连接 CodeWhale，请确认 codewhale serve --http 已启动。\n' + e.message);
+    }
+}
+
+async function newThread() {
+    if (sseAbort) { sseAbort.abort(); sseAbort = null; }
+    threadId = null; botMsgEl = null; busy = false; pendingApproval = null; lastSeq = 0;
+    uploadedFiles = [];
+    if (uploadMsgEl) { uploadMsgEl.remove(); uploadMsgEl = null; uploadMsgContentEl = null; }
+    updateAddBtnState();
+    outputFileSnapshot = null;
+    setStatus('创建对话...', 'busy');
+    try {
+        const data = await apiFetch('POST', '/api/threads', {});
+        threadId = data.id;
+        threadLabel.textContent = `${threadId.slice(0, 20)}...`;
+        chat.innerHTML = '';
+        addMsg('sys', `新对话已就绪（${threadId}）`);
+        setStatus('就绪');
+        dot.className = 'dot';
+        sendBtn.disabled = false;
+        // 激活默认模式显示
+        setMode(currentMode, true); // true = 静默，不发命令（CodeWhale 默认就是 plan）
+    } catch(e) {
+        setStatus('创建失败', 'error');
+        addMsg('err', '创建对话失败：' + e.message);
+    }
+}
+
+// ── 发消息 ───────────────────────────────────────────────────────
+async function sendText() {
+    const text = input.value.trim();
+    if (!text || busy || !threadId) return;
+    input.value = ''; autoResize();
+
+    // 生成最终发送的提示词（含 PDF 输出指令、上传文件提示词）
+    const effectiveText = getEffectivePrompt(text);
+
+    // 修复1：用户消息立即显示在界面上（显示原始输入，不含系统指令）
+    addMsg('user', text, currentMode);
+
+    // 发送后清空已上传文件列表（文件引用已拼入提示词），但保留对话消息
+    uploadedFiles = [];
+    uploadMsgEl = null;        // 下次上传会创建新的消息
+    uploadMsgContentEl = null;
+    updateAddBtnState();
+
+    // 发送前记录 output/ 目录快照，用于后续检测新生成的文件
+    await snapshotOutputFiles();
+
+    setBusy(true);
+
+    try {
+        const turn = await apiFetch('POST', `/api/threads/${threadId}/turns`, { prompt: effectiveText });
+        currentTurnId = turn.id;
+        console.log('[Turn]', turn.id, 'lastSeq before listen:', lastSeq);
+
+        rawText = '';
+        botMsgEl = addMsg('bot', '');
+        botMsgEl.classList.add('cursor');
+        setStatus('等待响应...', 'busy');
+
+        // 从上一轮结束后的序号+1开始，避免重播历史事件
+        await listenSSE(lastSeq);
+    } catch(e) {
+        addMsg('err', '发送失败：' + e.message);
+        if (botMsgEl) botMsgEl.classList.remove('cursor');
+        setBusy(false);
+    }
+}
+
+function sendCmd(cmd) { input.value = cmd; sendText(); }
+
+// ── SSE 接收 ─────────────────────────────────────────────────────
+async function listenSSE(sinceSeq) {
+    sseAbort = new AbortController();
+    let buffer = '';
+
+    try {
+        const resp = await fetch(`/api/threads/${threadId}/events?since_seq=${sinceSeq}`, {
+            signal: sseAbort.signal,
+            headers: { 'Accept': 'text/event-stream', 'Cache-Control': 'no-cache' }
+        });
+        if (!resp.ok) throw new Error('SSE 连接失败 ' + resp.status);
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            buffer += decoder.decode(value, { stream: true });
+            const parts = buffer.split('\n\n');
+            buffer = parts.pop();
+
+            for (const part of parts) {
+                if (!part.trim() || part.startsWith(':')) continue;
+                const lines = part.split('\n');
+                let dataStr = '';
+                for (const line of lines) {
+                    if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+                }
+                if (!dataStr) continue;
+                let ev;
+                try { ev = JSON.parse(dataStr); } catch { continue; }
+
+                // 更新已收到的最大序号，下次从这里继续
+                if (ev.seq != null && ev.seq > lastSeq) lastSeq = ev.seq;
+
+                const done2 = handleEvent(ev);
+                if (done2) { reader.cancel(); break; }
+            }
+        }
+    } catch(e) {
+        if (e.name === 'AbortError') return;
+        console.error('SSE error:', e);
+        addMsg('err', 'SSE 连接中断：' + e.message);
+    } finally {
+        if (botMsgEl) {
+            botMsgEl.classList.remove('cursor');
+            // 如果 turn.completed 没触发（连接异常断开）也尝试渲染
+            if (rawText && !botMsgEl.classList.contains('md-body')) {
+                renderMarkdown(botMsgEl, rawText);
+            }
+        }
+        setBusy(false);
+        setStatus('就绪');
+        sseAbort = null;
+        rawText = '';
+    }
+}
+
+// 处理单条 SSE 事件，返回 true 表示流已结束
+function handleEvent(ev) {
+    const event   = ev.event   || '';
+    const payload = ev.payload || {};
+    console.log('[SSE]', event, payload);
+
+    // 流式文字：累积到 rawText，流式阶段用 textContent 显示（快速不卡），完成后渲染 markdown
+    if (event === 'item.delta' && payload.kind === 'agent_message') {
+        if (botMsgEl) {
+            rawText += (payload.delta || '');
+            botMsgEl.textContent = rawText;   // 流式期间纯文本，保持流畅
+            chat.scrollTop = chat.scrollHeight;
+            setStatus('接收中...', 'busy');
+        }
+    }
+
+    // 工具调用开始
+    if (event === 'item.started' && payload.kind === 'tool_call') {
+        const blk = document.createElement('div');
+        blk.className = 'tool-block';
+        blk.innerHTML = `<div class="tool-name">🔧 ${payload.tool_name || '工具调用'}</div>` +
+            (payload.tool_input ? `<div class="tool-args">${JSON.stringify(payload.tool_input, null, 2).slice(0, 200)}</div>` : '');
+        botMsgEl?.parentElement?.appendChild(blk);
+        chat.scrollTop = chat.scrollHeight;
+    }
+
+    // ── 修复2：审批确认机制 ──────────────────────────────────────
+    if (event === 'approval.required') {
+        showApproval(payload);
+    }
+
+    // Turn 完成：渲染 markdown，并检测输出文件
+    if (event === 'turn.completed') {
+        if (botMsgEl && rawText) {
+            botMsgEl.classList.remove('cursor');
+            renderMarkdown(botMsgEl, rawText);
+            // 检测 output/ 目录中新增的输出文件
+            scanAndShowOutputFiles(botMsgEl.parentElement);
+            chat.scrollTop = chat.scrollHeight;
+        }
+        return true;
+    }
+
+    // Turn 生命周期（失败/中断）
+    if (event === 'turn.lifecycle') {
+        const status = payload.status;
+        if (status === 'failed') {
+            addMsg('err', '执行失败：' + (payload.error || '未知错误'));
+            return true;
+        }
+        if (status === 'interrupted' || status === 'canceled') return true;
+    }
+
+    return false;
+}
+
+// ── 修复2：显示审批确认卡片 ──────────────────────────────────────
+function showApproval(payload) {
+    const approvalId = payload.approval_id || payload.id || '';
+    const title      = payload.title       || '操作需要确认';
+    const detail     = payload.detail      || payload.description || JSON.stringify(payload, null, 2);
+
+    // 如果还没有 bot 气泡就创建一个
+    if (!botMsgEl) { botMsgEl = addMsg('bot', ''); }
+
+    const card = document.createElement('div');
+    card.className = 'approval-card';
+    card.innerHTML = `
+      <div class="approval-header">⚠️ 需要您的确认</div>
+      <div class="approval-body">${escHtml(title)}\n\n${escHtml(detail)}</div>
+      <div class="approval-actions">
+        <button class="btn-approve" onclick="respondApproval('${approvalId}', true,  this.closest('.approval-card'))">✅ 同意执行</button>
+        <button class="btn-reject"  onclick="respondApproval('${approvalId}', false, this.closest('.approval-card'))">❌ 拒绝</button>
+      </div>`;
+    botMsgEl.parentElement.appendChild(card);
+    chat.scrollTop = chat.scrollHeight;
+
+    pendingApproval = { turnId: currentTurnId, approvalId, card };
+    setStatus('等待您的确认...', 'busy');
+}
+
+async function respondApproval(approvalId, approved, card) {
+    card.classList.add('resolved');
+    const resultDiv = document.createElement('div');
+    resultDiv.className = 'approval-result';
+    resultDiv.textContent = approved ? '✅ 您已同意，继续执行...' : '❌ 您已拒绝此操作';
+    card.appendChild(resultDiv);
+
+    try {
+        // 向 CodeWhale 发送审批响应
+        await apiFetch('POST', `/api/threads/${threadId}/turns/${currentTurnId}/respond`, {
+            approval_id: approvalId,
+            approved
+        });
+    } catch(e) {
+        // 有些版本用不同的端点，兜底尝试 interrupt
+        if (!approved) {
+            try { await apiFetch('POST', `/api/threads/${threadId}/turns/${currentTurnId}/interrupt`, {}); } catch {}
+        }
+        console.warn('respond endpoint error:', e.message);
+    }
+
+    pendingApproval = null;
+}
+
+// ── 输出文件检测（主动扫描 output/ 目录） ──────────────────────
+const FILE_ICON_MAP = {
+    pdf:'📄', docx:'📝', doc:'📝', xlsx:'📊', xls:'📊',
+    pptx:'📋', ppt:'📋', txt:'📃', md:'📃', csv:'📊',
+    zip:'🗜️', py:'🐍', js:'📜', html:'🌐',
+    png:'🖼️', jpg:'🖼️', jpeg:'🖼️', gif:'🖼️', mp4:'🎬',
+};
+
+function fileIcon(name) {
+    const ext = (name.split('.').pop() || '').toLowerCase();
+    return FILE_ICON_MAP[ext] || '📁';
+}
+
+function fmtSize(bytes) {
+    if (!bytes) return '';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+    return (bytes/1024/1024).toFixed(1) + ' MB';
+}
+
+// 发送前记录 output/ 目录快照
+async function snapshotOutputFiles() {
+    try {
+        const resp = await fetch('/api/output-files');
+        const data = await resp.json();
+        if (data.success) {
+            outputFileSnapshot = new Set(data.files.map(f => f.path));
+        }
+    } catch (e) {
+        outputFileSnapshot = null;
+    }
+}
+
+// 扫描 output/ 目录，找出新增文件并生成下载卡片
+async function scanAndShowOutputFiles(container) {
+    try {
+        const resp = await fetch('/api/output-files');
+        const data = await resp.json();
+        if (!data.success || data.files.length === 0) return;
+
+        // 找出新增的文件（不在快照中的）
+        const newFiles = outputFileSnapshot
+            ? data.files.filter(f => !outputFileSnapshot.has(f.path))
+            : data.files;
+
+        if (newFiles.length === 0) return;
+
+        // 生成 Claude 风格的文件卡片区域
+        const section = document.createElement('div');
+        section.className = 'output-files-section';
+
+        let gridHtml = '';
+        for (const f of newFiles) {
+            const mtime = new Date(f.mtime);
+            const timeStr = mtime.toLocaleTimeString('zh-CN', { hour12: false });
+            gridHtml += `
+            <a class="output-file-item" href="${f.url}" download="${escHtml(f.name)}" target="_blank">
+              <span class="output-file-icon">${fileIcon(f.name)}</span>
+              <div class="output-file-body">
+                <div class="output-file-title" title="${escHtml(f.name)}">${escHtml(f.name)}</div>
+                <div class="output-file-meta">
+                  <span>${fmtSize(f.size)}</span>
+                  <span>${timeStr}</span>
+                </div>
+              </div>
+              <span class="output-file-dl">⬇</span>
+            </a>`;
+        }
+        section.innerHTML = `
+          <div class="output-files-header">📦 输出文件 · ${newFiles.length} 个</div>
+          <div class="output-files-grid">${gridHtml}</div>`;
+
+        container.appendChild(section);
+        chat.scrollTop = chat.scrollHeight;
+
+        // 更新快照，防止下次重复显示
+        if (outputFileSnapshot) {
+            for (const f of newFiles) outputFileSnapshot.add(f.path);
+        }
+    } catch (e) {
+        console.warn('扫描输出文件失败:', e);
+    }
+}
+
+function escHtml(str) {
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── 停止 ─────────────────────────────────────────────────────────
+async function stopTurn() {
+    if (sseAbort) { sseAbort.abort(); sseAbort = null; }
+    if (threadId && currentTurnId) {
+        try { await apiFetch('POST', `/api/threads/${threadId}/turns/${currentTurnId}/interrupt`, {}); } catch {}
+    }
+    if (botMsgEl) botMsgEl.classList.remove('cursor');
+    setBusy(false);
+    setStatus('已手动停止');
+}
+
+function setBusy(v) {
+    busy = v;
+    sendBtn.disabled = v;
+    stopBtn.style.display = v ? 'block' : 'none';
+}
+
+function autoResize() {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+}
+
+input.addEventListener('input', autoResize);
+input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendText(); }
+});
+
+init();
+</script>
+</body>
+</html>

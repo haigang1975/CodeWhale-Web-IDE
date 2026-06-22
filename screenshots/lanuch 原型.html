@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>服务管理 · 状态监控</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
+        }
+        body {
+            background: #f2f5f9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        .card {
+            width: 100%;
+            max-width: 700px;
+            background: #ffffff;
+            border-radius: 32px;
+            box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.2), 0 8px 24px -8px rgba(0, 20, 40, 0.08);
+            padding: 28px 30px 32px;
+            transition: box-shadow 0.2s;
+        }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 22px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .card-header h1 {
+            font-size: 24px;
+            font-weight: 600;
+            color: #0b1a33;
+            letter-spacing: -0.2px;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .card-header h1 small {
+            font-size: 14px;
+            font-weight: 400;
+            color: #5e6f8d;
+            margin-left: 8px;
+        }
+        .badge-group {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+        .status-badge {
+            background: #eef2f6;
+            border-radius: 60px;
+            padding: 6px 14px 6px 10px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #1e2a44;
+        }
+        .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            background: #a0b3cc;
+            transition: background 0.2s, box-shadow 0.2s;
+        }
+        .dot.green {
+            background: #1db954;
+            box-shadow: 0 0 0 2px rgba(29, 185, 84, 0.2);
+        }
+        .dot.red {
+            background: #e74c3c;
+            box-shadow: 0 0 0 2px rgba(231, 76, 60, 0.2);
+        }
+        .dot.orange {
+            background: #f39c12;
+            box-shadow: 0 0 0 2px rgba(243, 156, 18, 0.15);
+        }
+
+        .service-list {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            margin: 16px 0 24px;
+        }
+        .service-item {
+            background: #f8fafd;
+            border-radius: 20px;
+            padding: 16px 18px 16px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px 10px;
+            border: 1px solid #e9edf4;
+            transition: background 0.15s, border-color 0.15s;
+        }
+        .service-item:hover {
+            background: #f4f7fc;
+            border-color: #d0d9e8;
+        }
+        .service-info {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            flex: 2 1 180px;
+        }
+        .service-icon {
+            width: 42px;
+            height: 42px;
+            background: #e4eaf2;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 16px;
+            color: #1f334f;
+        }
+        .service-name {
+            font-weight: 550;
+            font-size: 16px;
+            color: #14273e;
+            letter-spacing: -0.2px;
+        }
+        .service-path {
+            font-size: 12px;
+            color: #5b6f8b;
+            background: #eef2f8;
+            padding: 2px 10px;
+            border-radius: 40px;
+            white-space: nowrap;
+            max-width: 200px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .service-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .service-status {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #1e2a44;
+            min-width: 70px;
+        }
+        .btn {
+            background: transparent;
+            border: none;
+            padding: 6px 18px;
+            border-radius: 40px;
+            font-weight: 500;
+            font-size: 13px;
+            cursor: pointer;
+            transition: 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: #eef2f6;
+            color: #1e2a44;
+        }
+        .btn-primary {
+            background: #1a2b4a;
+            color: white;
+            box-shadow: 0 4px 8px -4px rgba(20, 40, 80, 0.2);
+        }
+        .btn-primary:hover {
+            background: #0e1d36;
+            transform: scale(0.98);
+        }
+        .btn-primary:disabled {
+            opacity: 0.5;
+            pointer-events: none;
+            filter: grayscale(0.3);
+        }
+        .btn-outline {
+            background: transparent;
+            border: 1px solid #ccd7e6;
+        }
+        .btn-outline:hover {
+            background: #e6edf6;
+            border-color: #a5b8d0;
+        }
+        .btn-danger {
+            background: #fee9e7;
+            color: #b13e32;
+        }
+        .btn-danger:hover {
+            background: #fcd5d0;
+        }
+        .btn-success {
+            background: #e3f3e9;
+            color: #0f6e3f;
+        }
+        .btn-success:hover {
+            background: #cae8d7;
+        }
+        .tray-area {
+            margin-top: 12px;
+            padding: 16px 0 4px;
+            border-top: 1px solid #e6ecf3;
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        .tray-toggle {
+            background: #f0f4fa;
+            border-radius: 40px;
+            padding: 6px 14px 6px 18px;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #1a2b44;
+            cursor: pointer;
+            border: 1px solid #dae1ec;
+            transition: 0.15s;
+            user-select: none;
+        }
+        .tray-toggle:hover {
+            background: #e6edf6;
+        }
+        .tray-toggle input {
+            width: 18px;
+            height: 18px;
+            accent-color: #1a2b4a;
+            margin: 0;
+            cursor: pointer;
+        }
+        .footer-note {
+            font-size: 12px;
+            color: #7388a8;
+            display: flex;
+            gap: 16px;
+            align-items: center;
+        }
+        .log-area {
+            background: #f1f5fb;
+            border-radius: 16px;
+            padding: 8px 14px;
+            font-size: 12px;
+            color: #1e2f4a;
+            max-height: 60px;
+            overflow-y: auto;
+            margin-top: 12px;
+            border: 1px solid #e2e9f2;
+            font-family: 'JetBrains Mono', 'Cascadia Code', monospace;
+            white-space: pre-wrap;
+            word-break: break-all;
+            line-height: 1.5;
+        }
+        .log-area:empty::before {
+            content: "💬 服务日志将显示在这里";
+            color: #8a9db8;
+            font-style: italic;
+        }
+        @media (max-width: 560px) {
+            .card { padding: 20px; }
+            .service-item { flex-direction: column; align-items: stretch; }
+            .service-actions { justify-content: space-between; }
+            .service-path { max-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+<div class="card" id="appContainer">
+    <div class="card-header">
+        <h1>
+            ⚙️ 服务控制
+            <small>codewhale + bridge</small>
+        </h1>
+        <div class="badge-group">
+            <span class="status-badge">
+                <span class="dot" id="globalDot"></span> 
+                <span id="globalStatusText">待启动</span>
+            </span>
+        </div>
+    </div>
+
+    <!-- 服务列表 -->
+    <div class="service-list" id="serviceList">
+        <!-- codewhale -->
+        <div class="service-item" data-service="codewhale">
+            <div class="service-info">
+                <div class="service-icon">🐋</div>
+                <div>
+                    <div class="service-name">CodeWhale</div>
+                    <div class="service-path">codewhale.exe serve --http</div>
+                </div>
+            </div>
+            <div class="service-actions">
+                <span class="service-status" id="status-codewhale">
+                    <span class="dot" id="dot-codewhale"></span> 
+                    <span id="label-codewhale">停止</span>
+                </span>
+                <button class="btn btn-primary" id="btn-codewhale">▶ 启动</button>
+            </div>
+        </div>
+        <!-- bridge -->
+        <div class="service-item" data-service="bridge">
+            <div class="service-info">
+                <div class="service-icon">🌉</div>
+                <div>
+                    <div class="service-name">Bridge</div>
+                    <div class="service-path">node bridge.js</div>
+                </div>
+            </div>
+            <div class="service-actions">
+                <span class="service-status" id="status-bridge">
+                    <span class="dot" id="dot-bridge"></span> 
+                    <span id="label-bridge">停止</span>
+                </span>
+                <button class="btn btn-primary" id="btn-bridge">▶ 启动</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 日志/状态栏 -->
+    <div class="log-area" id="logOutput"></div>
+
+    <!-- 底部：系统托盘模拟 + 全局控制 -->
+    <div class="tray-area">
+        <div class="footer-note">
+            <span>🟢 绿色 = 运行中 · 🔴 红色 = 停止</span>
+        </div>
+        <div class="tray-toggle" id="trayToggle" title="模拟『收紧到状态栏』 (仅UI示意)">
+            <span>📌 状态栏</span>
+            <input type="checkbox" id="trayCheckbox"> 
+            <label for="trayCheckbox" style="cursor:pointer;">收紧</label>
+        </div>
+        <button class="btn btn-outline" id="stopAllBtn" style="font-size:12px;">⏹ 全部停止</button>
+    </div>
+</div>
+
+<script>
+    (function(){
+        "use strict";
+
+        // ---------- 模拟服务状态 ----------
+        // 每个服务: { running: boolean, pid: number|null }
+        const services = {
+            codewhale: { running: false, pid: null },
+            bridge: { running: false, pid: null }
+        };
+
+        // DOM 元素缓存
+        const dom = {
+            dot: {
+                codewhale: document.getElementById('dot-codewhale'),
+                bridge: document.getElementById('dot-bridge')
+            },
+            label: {
+                codewhale: document.getElementById('label-codewhale'),
+                bridge: document.getElementById('label-bridge')
+            },
+            btn: {
+                codewhale: document.getElementById('btn-codewhale'),
+                bridge: document.getElementById('btn-bridge')
+            },
+            globalDot: document.getElementById('globalDot'),
+            globalStatusText: document.getElementById('globalStatusText'),
+            logOutput: document.getElementById('logOutput'),
+            trayCheckbox: document.getElementById('trayCheckbox'),
+            stopAllBtn: document.getElementById('stopAllBtn')
+        };
+
+        // ---------- 辅助 ----------
+        function getServiceNames() {
+            return ['codewhale', 'bridge'];
+        }
+
+        // 更新单个服务的UI状态
+        function updateServiceUI(serviceName) {
+            const svc = services[serviceName];
+            if (!svc) return;
+            const isRunning = svc.running;
+            const dot = dom.dot[serviceName];
+            const label = dom.label[serviceName];
+            const btn = dom.btn[serviceName];
+
+            // 更新点颜色
+            dot.className = 'dot' + (isRunning ? ' green' : ' red');
+            label.textContent = isRunning ? '运行中' : '停止';
+            btn.textContent = isRunning ? '⏹ 停止' : '▶ 启动';
+            btn.className = 'btn ' + (isRunning ? 'btn-danger' : 'btn-primary');
+            // 启用/禁用 (始终可点击)
+            btn.disabled = false;
+        }
+
+        // 更新全局状态指示
+        function updateGlobalStatus() {
+            const allRunning = getServiceNames().every(name => services[name].running);
+            const anyRunning = getServiceNames().some(name => services[name].running);
+            const dot = dom.globalDot;
+            const text = dom.globalStatusText;
+
+            if (allRunning) {
+                dot.className = 'dot green';
+                text.textContent = '所有服务运行中';
+            } else if (anyRunning) {
+                dot.className = 'dot orange';
+                text.textContent = '部分服务运行中';
+            } else {
+                dot.className = 'dot red';
+                text.textContent = '全部停止';
+            }
+        }
+
+        // 记录日志
+        function addLog(message, isError = false) {
+            const log = dom.logOutput;
+            const time = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+            const prefix = `[${time}]`;
+            const line = document.createElement('div');
+            line.textContent = `${prefix} ${message}`;
+            if (isError) {
+                line.style.color = '#b13e32';
+                line.style.fontWeight = '500';
+            } else {
+                line.style.color = '#1e2f4a';
+            }
+            log.appendChild(line);
+            // 自动滚动
+            log.scrollTop = log.scrollHeight;
+            // 保留最近30条，防止溢出
+            while (log.children.length > 30) {
+                log.removeChild(log.firstChild);
+            }
+        }
+
+        // ---------- 核心操作：启动/停止 模拟 (真实场景可替换为实际调用) ----------
+        function startService(serviceName) {
+            const svc = services[serviceName];
+            if (!svc) return Promise.reject(new Error('未知服务'));
+            if (svc.running) {
+                addLog(`⚠️ ${serviceName} 已经在运行中`, false);
+                return Promise.resolve();
+            }
+
+            addLog(`🚀 正在启动 ${serviceName} ...`, false);
+            // 模拟异步启动 (与真实批处理调用对应)
+            return new Promise((resolve, reject) => {
+                // 模拟启动耗时 300~600ms
+                const delay = 300 + Math.floor(Math.random() * 300);
+                setTimeout(() => {
+                    // 模拟成功率 90% (增加真实感)
+                    const success = Math.random() < 0.92;
+                    if (success) {
+                        svc.running = true;
+                        svc.pid = Math.floor(10000 + Math.random() * 30000);
+                        updateServiceUI(serviceName);
+                        updateGlobalStatus();
+                        addLog(`✅ ${serviceName} 启动成功 (PID: ${svc.pid})`, false);
+                        resolve();
+                    } else {
+                        svc.running = false;
+                        svc.pid = null;
+                        addLog(`❌ ${serviceName} 启动失败 (模拟错误)`, true);
+                        updateServiceUI(serviceName);
+                        updateGlobalStatus();
+                        reject(new Error(`启动 ${serviceName} 失败`));
+                    }
+                }, delay);
+            });
+        }
+
+        function stopService(serviceName) {
+            const svc = services[serviceName];
+            if (!svc) return Promise.reject(new Error('未知服务'));
+            if (!svc.running) {
+                addLog(`⏸️ ${serviceName} 已经停止`, false);
+                return Promise.resolve();
+            }
+
+            addLog(`🛑 正在停止 ${serviceName} ...`, false);
+            return new Promise((resolve) => {
+                // 模拟停止耗时 200ms
+                setTimeout(() => {
+                    svc.running = false;
+                    svc.pid = null;
+                    updateServiceUI(serviceName);
+                    updateGlobalStatus();
+                    addLog(`⏹️ ${serviceName} 已停止`, false);
+                    resolve();
+                }, 200);
+            });
+        }
+
+        // 切换服务（启动/停止）
+        function toggleService(serviceName) {
+            const svc = services[serviceName];
+            if (!svc) return;
+
+            const btn = dom.btn[serviceName];
+            btn.disabled = true;  // 防止连点
+
+            const action = svc.running ? stopService : startService;
+            action(serviceName)
+                .catch(err => {
+                    addLog(`⚠️ ${serviceName} 操作异常: ${err.message || err}`, true);
+                })
+                .finally(() => {
+                    btn.disabled = false;
+                });
+        }
+
+        // 停止所有服务
+        function stopAllServices() {
+            const names = getServiceNames();
+            const running = names.filter(name => services[name].running);
+            if (running.length === 0) {
+                addLog('💤 所有服务已停止', false);
+                return;
+            }
+            addLog(`⏹️ 正在停止全部服务 (${running.join(', ')})`, false);
+            // 顺序停止，避免竞争
+            let p = Promise.resolve();
+            running.forEach(name => {
+                p = p.then(() => stopService(name));
+            });
+            p.catch(err => addLog(`停止全部时出错: ${err}`, true));
+        }
+
+        // ---------- 初始化UI ----------
+        function initUI() {
+            getServiceNames().forEach(name => {
+                updateServiceUI(name);
+            });
+            updateGlobalStatus();
+            addLog('🟢 服务管理已就绪 · 点击启动/停止控制', false);
+        }
+
+        // ---------- 事件绑定 ----------
+        function bindEvents() {
+            // codewhale 按钮
+            dom.btn.codewhale.addEventListener('click', function(e) {
+                e.preventDefault();
+                toggleService('codewhale');
+            });
+            // bridge 按钮
+            dom.btn.bridge.addEventListener('click', function(e) {
+                e.preventDefault();
+                toggleService('bridge');
+            });
+
+            // 全部停止
+            dom.stopAllBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                stopAllServices();
+            });
+
+            // 托盘模拟: 仅UI反馈 (收紧到状态栏)
+            dom.trayCheckbox.addEventListener('change', function(e) {
+                const checked = e.target.checked;
+                const card = document.getElementById('appContainer');
+                if (checked) {
+                    // 模拟「收紧到状态栏」: 缩小卡片 并 添加文字提示
+                    card.style.transition = 'all 0.25s ease';
+                    card.style.maxWidth = '300px';
+                    card.style.padding = '12px 16px';
+                    card.style.boxShadow = '0 8px 20px -8px rgba(0,0,0,0.2)';
+                    // 隐藏一些元素 (仅示意)
+                    document.querySelectorAll('.service-path, .service-icon, .footer-note, .badge-group').forEach(el => {
+                        el.style.display = 'none';
+                    });
+                    document.querySelector('.card-header h1 small').style.display = 'none';
+                    document.querySelector('.tray-area .footer-note')?.style.setProperty('display', 'none');
+                    // 改变日志区域高度
+                    dom.logOutput.style.maxHeight = '30px';
+                    addLog('📌 已收紧至状态栏 (模拟)', false);
+                } else {
+                    // 恢复
+                    card.style.maxWidth = '700px';
+                    card.style.padding = '28px 30px 32px';
+                    card.style.boxShadow = '0 20px 40px -12px rgba(0, 0, 0, 0.2), 0 8px 24px -8px rgba(0, 20, 40, 0.08)';
+                    document.querySelectorAll('.service-path, .service-icon, .footer-note, .badge-group').forEach(el => {
+                        el.style.display = '';
+                    });
+                    document.querySelector('.card-header h1 small').style.display = '';
+                    dom.logOutput.style.maxHeight = '60px';
+                    addLog('↩️ 退出状态栏模式', false);
+                }
+            });
+
+            // 额外：双击日志清除
+            dom.logOutput.addEventListener('dblclick', function() {
+                dom.logOutput.innerHTML = '';
+                addLog('🧹 日志已清空', false);
+            });
+        }
+
+        // 额外：模拟系统启动后默认bridge为运行 (让界面更生动)
+        function setInitialDemoState() {
+            // 让bridge默认运行，codewhale停止 (演示红绿)
+            services.bridge.running = true;
+            services.bridge.pid = 23245;
+            updateServiceUI('bridge');
+            updateGlobalStatus();
+            addLog('🌉 Bridge 模拟已运行 (演示状态)', false);
+        }
+
+        // ---------- 启动 ----------
+        window.addEventListener('DOMContentLoaded', function() {
+            initUI();
+            setInitialDemoState();
+            bindEvents();
+        });
+    })();
+</script>
+</body>
+</html>

@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Codewhale Web IDE</title>
+<link rel="icon" href="data:;base64,iVBORw0KGgo=">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg0:#0d1117; --bg1:#161b22; --bg2:#21262d; --border:#30363d;
+    --text:#c9d1d9; --muted:#8b949e; --blue:#58a6ff; --green:#56d364;
+    --yellow:#e3b341; --red:#f85149; --purple:#bc8cff; --cyan:#79c0ff;
+    --accent:#1f6feb; --orange:#f0883e;
+  }
+  body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg0); color:var(--text); height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+
+  /* ── Header ── */
+  header { display:flex; align-items:center; gap:12px; padding:10px 16px; background:var(--bg1); border-bottom:1px solid var(--border); flex-shrink:0; }
+  header h1 { font-size:15px; font-weight:600; color:var(--blue); white-space:nowrap; }
+  .thread-label { font-size:11px; color:var(--muted); padding:3px 8px; background:var(--bg2); border-radius:4px; border:1px solid var(--border); max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .spacer { flex:1; }
+
+  /* Mode pills */
+  .mode-pills { display:flex; gap:6px; }
+  .mode-pill {
+    padding:4px 14px; border-radius:20px; border:2px solid var(--border);
+    background:var(--bg2); color:var(--muted); font-size:12px; cursor:pointer;
+    transition:all .2s; font-weight:600; position:relative;
+  }
+  .mode-pill:hover { opacity:.9; }
+  /* 高亮状态 */
+  .mode-pill.active-plan  { border-color:var(--green);  color:var(--green);  background:#0d2318; box-shadow:0 0 8px rgba(86,211,100,.25); }
+  .mode-pill.active-agent { border-color:var(--blue);   color:var(--blue);   background:#0d1b2e; box-shadow:0 0 8px rgba(88,166,255,.25); }
+  .mode-pill.active-yolo  { border-color:var(--yellow); color:var(--yellow); background:#2b2000; box-shadow:0 0 8px rgba(227,179,65,.25); }
+  /* Tooltip */
+  .mode-pill .tip {
+    display:none; position:absolute; top:calc(100% + 8px); left:50%;
+    transform:translateX(-50%);
+    background:#1a1a2e; color:var(--text); font-size:11px; font-weight:400;
+    padding:6px 10px; border-radius:6px; white-space:nowrap;
+    border:1px solid var(--border); z-index:100; line-height:1.5;
+    box-shadow:0 4px 12px rgba(0,0,0,.5);
+    pointer-events:none;
+  }
+  /* 小三角 */
+  .mode-pill .tip::before {
+    content:''; position:absolute; bottom:100%; left:50%; transform:translateX(-50%);
+    border:5px solid transparent; border-bottom-color:var(--border);
+  }
+  .mode-pill .tip::after {
+    content:''; position:absolute; bottom:100%; left:50%; transform:translateX(-50%);
+    margin-bottom:-1px;
+    border:5px solid transparent; border-bottom-color:#1a1a2e;
+  }
+  .mode-pill:hover .tip { display:block; }
+
+  #btnNew { padding:4px 12px; border-radius:6px; border:1px solid var(--border); background:var(--bg2); color:var(--muted); font-size:12px; cursor:pointer; white-space:nowrap; }
+  #btnNew:hover { border-color:var(--blue); color:var(--blue); }
+
+  /* ── Chat ── */
+  #chat { flex:1; overflow-y:auto; padding:16px 20px; display:flex; flex-direction:column; gap:14px; }
+  #chat::-webkit-scrollbar { width:5px; }
+  #chat::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+
+  .msg { display:flex; gap:10px; animation:fadeIn .2s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
+
+  .msg-avatar { width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:14px; flex-shrink:0; margin-top:2px; }
+  .msg.user .msg-avatar { background:var(--accent); }
+  .msg.bot  .msg-avatar { background:var(--bg2); border:1px solid var(--border); }
+  .msg.sys  .msg-avatar { background:var(--bg2); border:1px solid var(--border); }
+  .msg.err  .msg-avatar { background:#3d1a1a; border:1px solid var(--red); }
+
+  .msg-body { flex:1; min-width:0; }
+  .msg-meta { font-size:11px; color:var(--muted); margin-bottom:5px; display:flex; align-items:center; gap:8px; }
+  .msg-meta .badge { font-size:10px; padding:1px 6px; border-radius:10px; background:var(--bg2); border:1px solid var(--border); }
+  .badge.plan  { border-color:var(--green);  color:var(--green); }
+  .badge.agent { border-color:var(--blue);   color:var(--blue); }
+  .badge.yolo  { border-color:var(--yellow); color:var(--yellow); }
+
+  .msg-content { font-size:13.5px; line-height:1.7; white-space:pre-wrap; word-break:break-word; }
+  .msg.user .msg-content { color:#a8d8ff; background:rgba(31,111,235,.12); padding:8px 12px; border-radius:0 8px 8px 8px; border:1px solid rgba(31,111,235,.25); }
+  .msg.bot  .msg-content { color:var(--text); }
+  .msg.sys  .msg-content { color:var(--muted); font-style:italic; font-size:12px; }
+  .msg.err  .msg-content { color:var(--red); }
+
+  /* Tool call block */
+  .tool-block { margin-top:8px; padding:8px 12px; background:var(--bg2); border-radius:6px; border-left:3px solid var(--purple); font-size:12px; color:var(--purple); font-family:'Courier New',monospace; line-height:1.5; }
+  .tool-block .tool-name { font-weight:700; margin-bottom:2px; }
+  .tool-block .tool-args { color:var(--muted); word-break:break-all; }
+
+  /* ── Approval card ── */
+  .approval-card {
+    margin-top:10px; border:1px solid var(--yellow); border-radius:8px;
+    background:#1a1500; overflow:hidden;
+  }
+  .approval-header {
+    padding:8px 12px; background:#2b2000;
+    font-size:12px; font-weight:700; color:var(--yellow);
+    display:flex; align-items:center; gap:6px;
+  }
+  .approval-body { padding:10px 12px; font-size:12.5px; color:var(--text); line-height:1.6; white-space:pre-wrap; word-break:break-word; }
+  .approval-actions { padding:8px 12px; display:flex; gap:8px; border-top:1px solid var(--border); }
+  .btn-approve { padding:6px 18px; border-radius:6px; border:none; cursor:pointer; font-size:13px; font-weight:600; background:var(--green); color:#000; }
+  .btn-reject  { padding:6px 18px; border-radius:6px; border:none; cursor:pointer; font-size:13px; font-weight:600; background:var(--red); color:#fff; }
+  .btn-approve:hover { opacity:.85; }
+  .btn-reject:hover  { opacity:.85; }
+  .approval-card.resolved .approval-actions { display:none; }
+  .approval-card.resolved { opacity:.6; border-color:var(--border); }
+  .approval-result { padding:6px 12px; font-size:12px; font-style:italic; color:var(--muted); border-top:1px solid var(--border); }
+
+  /* Streaming cursor */
+  .cursor::after { content:'▋'; animation:blink .7s infinite; color:var(--blue); }
+  @keyframes blink { 0%,100%{opacity:1}50%{opacity:0} }
+
+  /* ── Status bar ── */
+  #statusBar {
+    display:flex; align-items:center; gap:10px;
+    padding:4px 16px; background:#0a0e14;
+    border-top:1px solid var(--border); font-size:11px; color:var(--muted);
+    flex-shrink:0; min-height:26px;
+  }
+  .sb-state { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--green); transition:background .3s; flex-shrink:0; }
+  .dot.busy    { background:var(--yellow); animation:pulse 1s infinite; }
+  .dot.error   { background:var(--red); }
+  .dot.offline { background:var(--muted); }
+  @keyframes pulse { 0%,100%{opacity:1}50%{opacity:.4} }
+  #statusText { font-weight:600; color:var(--text); }
+  .sb-sep { color:var(--border); user-select:none; }
+  .sb-model { color:var(--cyan); white-space:nowrap; }
+  .sb-mode { padding:1px 7px; border-radius:10px; background:var(--bg2); border:1px solid var(--border); white-space:nowrap; }
+  .sb-spacer { flex:1; }
+  .sb-copy { color:var(--muted); white-space:nowrap; font-size:10.5px; }
+
+  /* ── Markdown rendering in bot messages ── */
+  .md-body { font-size:13.5px; line-height:1.75; color:var(--text); word-break:break-word; }
+  .md-body h1,.md-body h2,.md-body h3,.md-body h4 { margin:.9em 0 .4em; font-weight:700; color:var(--blue); line-height:1.3; }
+  .md-body h1 { font-size:1.25em; border-bottom:1px solid var(--border); padding-bottom:.3em; }
+  .md-body h2 { font-size:1.1em; }
+  .md-body h3 { font-size:1em; color:var(--cyan); }
+  .md-body p  { margin:.5em 0; }
+  .md-body ul,.md-body ol { margin:.4em 0 .4em 1.4em; }
+  .md-body li { margin:.2em 0; }
+  .md-body strong { color:#fff; font-weight:700; }
+  .md-body em { color:var(--yellow); font-style:italic; }
+  .md-body a  { color:var(--blue); text-decoration:underline; }
+  .md-body blockquote { border-left:3px solid var(--accent); margin:.5em 0; padding:.3em .8em; background:rgba(31,111,235,.07); color:var(--muted); border-radius:0 4px 4px 0; }
+  .md-body table { border-collapse:collapse; width:100%; margin:.6em 0; font-size:12.5px; }
+  .md-body th,.md-body td { border:1px solid var(--border); padding:5px 10px; text-align:left; }
+  .md-body th { background:var(--bg2); color:var(--cyan); font-weight:600; }
+  .md-body tr:nth-child(even) { background:rgba(255,255,255,.02); }
+  .md-body code { font-family:'Courier New',monospace; background:var(--bg2); border:1px solid var(--border); padding:1px 5px; border-radius:3px; font-size:.9em; color:var(--orange); }
+  .md-body pre { background:var(--bg2); border:1px solid var(--border); border-radius:6px; padding:12px 14px; overflow-x:auto; margin:.6em 0; position:relative; }
+  .md-body pre code { background:none; border:none; padding:0; color:var(--text); font-size:12.5px; line-height:1.6; }
+  .md-body hr { border:none; border-top:1px solid var(--border); margin:.8em 0; }
+  /* copy button on code blocks */
+  .pre-wrap { position:relative; }
+  .copy-btn { position:absolute; top:6px; right:8px; padding:2px 8px; font-size:11px; background:var(--bg0); border:1px solid var(--border); border-radius:4px; color:var(--muted); cursor:pointer; opacity:0; transition:opacity .15s; }
+  .pre-wrap:hover .copy-btn { opacity:1; }
+  .copy-btn:hover { color:var(--blue); border-color:var(--blue); }
+
+  /* ── File download card ── */
+  .file-card {
+    display:inline-flex; align-items:center; gap:10px;
+    margin-top:10px; padding:10px 14px;
+    background:var(--bg2); border:1px solid var(--border);
+    border-radius:8px; text-decoration:none;
+    transition:border-color .15s, background .15s;
+    max-width:380px;
+  }
+  .file-card:hover { border-color:var(--blue); background:#0d1b2e; }
+  .file-icon { font-size:22px; flex-shrink:0; }
+  .file-info { min-width:0; }
+  .file-name { font-size:13px; font-weight:600; color:var(--blue); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:260px; }
+  .file-meta { font-size:11px; color:var(--muted); margin-top:2px; }
+  .file-dl-icon { font-size:16px; color:var(--muted); flex-shrink:0; margin-left:4px; }
+  .input-row { display:flex; gap:8px; padding:10px 16px; background:var(--bg1); border-top:1px solid var(--border); flex-shrink:0; align-items:flex-end; }
+  #userInput { flex:1; padding:8px 12px; background:var(--bg2); border:1px solid var(--border); border-radius:6px; color:var(--text); font-size:13.5px; outline:none; resize:none; min-height:38px; max-height:120px; overflow-y:auto; font-family:inherit; transition:border-color .15s; line-height:1.5; }
+  #userInput:focus { border-color:var(--blue); }
+  #sendBtn,#stopBtn { padding:0 16px; height:38px; border-radius:6px; border:none; cursor:pointer; font-size:13px; font-weight:600; flex-shrink:0; }
+  #sendBtn { background:var(--accent); color:#fff; }
+  #sendBtn:disabled { opacity:.4; cursor:default; }
+  #stopBtn { background:var(--red); color:#fff; display:none; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🐳 Codewhale</h1>
+  <span class="thread-label" id="threadLabel">— 未连接 —</span>
+  <div class="spacer"></div>
+  <div class="mode-pills">
+    <button class="mode-pill active-plan" id="pill-plan" onclick="setMode('plan')">
+      📋 Plan
+      <span class="tip">规划模式（默认）<br>先制定计划供你审阅<br>确认后才开始执行</span>
+    </button>
+    <button class="mode-pill" id="pill-agent" onclick="setMode('agent')">
+      🤖 Agent
+      <span class="tip">代理模式<br>自主执行任务<br>关键操作仍会请求确认</span>
+    </button>
+    <button class="mode-pill" id="pill-yolo" onclick="setMode('yolo')">
+      ⚡ YOLO
+      <span class="tip">无确认模式<br>跳过所有审批直接执行<br>⚠️ 谨慎：会直接修改文件</span>
+    </button>
+  </div>
+  <button id="btnNew" onclick="newThread()">+ 新对话</button>
+</header>
+
+<div id="chat"></div>
+
+<div class="input-row">
+  <textarea id="userInput" placeholder="输入需求或指令，Enter 发送，Shift+Enter 换行..." rows="1"></textarea>
+  <button id="sendBtn" onclick="sendText()" disabled>发 送</button>
+  <button id="stopBtn" onclick="stopTurn()">停 止</button>
+</div>
+
+<div id="statusBar">
+  <div class="sb-state">
+    <div class="dot offline" id="dot"></div>
+    <span id="statusText">初始化中</span>
+  </div>
+  <span class="sb-sep">│</span>
+  <span class="sb-model">🤖 大模型：DeepSeek-V4-Pro</span>
+  <span class="sb-sep">│</span>
+  <span class="sb-model" style="color:var(--purple)">🐳 Agent：CodeWhale-0.8.47</span>
+  <span class="sb-sep">│</span>
+  <span class="sb-mode" id="modeIndicator" style="display:none"></span>
+  <div class="sb-spacer"></div>
+  <span class="sb-copy">haigang @ Codewhale Web IDE &nbsp;©&nbsp;2026-06-15</span>
+</div>
+
+<script>
+// ── Markdown 配置 ────────────────────────────────────────────────
+if (typeof marked !== 'undefined') {
+    marked.setOptions({
+        breaks: true,       // 单个换行也渲染为 <br>
+        gfm: true,          // GitHub Flavored Markdown
+    });
+}
+
+function renderMarkdown(el, text) {
+    if (typeof marked === 'undefined' || !text.trim()) {
+        el.textContent = text;
+        return;
+    }
+    // 判断是否含有 markdown 特征（避免普通文本被过度渲染）
+    const hasMd = /^#{1,6}\s|^\s*[-*+]\s|^\s*\d+\.\s|```|`[^`]|\*\*|__|>\s|\|.*\|/m.test(text);
+    if (!hasMd) { el.textContent = text; return; }
+
+    el.classList.add('md-body');
+    el.style.whiteSpace = 'normal';
+    el.innerHTML = marked.parse(text);
+
+    // 给每个 <pre> 加复制按钮
+    el.querySelectorAll('pre').forEach(pre => {
+        const wrap = document.createElement('div');
+        wrap.className = 'pre-wrap';
+        pre.parentNode.insertBefore(wrap, pre);
+        wrap.appendChild(pre);
+        const btn = document.createElement('button');
+        btn.className = 'copy-btn';
+        btn.textContent = '复制';
+        btn.onclick = () => {
+            navigator.clipboard.writeText(pre.querySelector('code')?.textContent || pre.textContent);
+            btn.textContent = '已复制';
+            setTimeout(() => btn.textContent = '复制', 1500);
+        };
+        wrap.appendChild(btn);
+    });
+}
+
+// ── 状态 ─────────────────────────────────────────────────────────
+let threadId = null, currentTurnId = null;
+let sseAbort = null, botMsgEl = null, busy = false;
+let currentMode = 'plan';     // 默认 Plan 模式（CodeWhale 启动默认值）
+let pendingApproval = null;  // { turnId, approvalId, card }
+let lastSeq = 0;             // 已收到的最大事件序号，多轮对话关键
+let rawText = '';            // 当前 turn 累积的原始文本，用于最终 markdown 渲染
+
+// ── DOM ──────────────────────────────────────────────────────────
+const chat          = document.getElementById('chat');
+const input         = document.getElementById('userInput');
+const sendBtn       = document.getElementById('sendBtn');
+const stopBtn       = document.getElementById('stopBtn');
+const dot           = document.getElementById('dot');
+const statusText    = document.getElementById('statusText');
+const threadLabel   = document.getElementById('threadLabel');
+const modeIndicator = document.getElementById('modeIndicator');
+
+// ── 工具 ─────────────────────────────────────────────────────────
+function setStatus(text, state = 'ok') {
+    statusText.textContent = text;
+    dot.className = 'dot ' + (state !== 'ok' ? state : '');
+}
+
+function ts() {
+    return new Date().toLocaleTimeString('zh-CN', { hour12: false });
+}
+
+// 添加消息气泡，返回 .msg-content 元素
+function addMsg(role, text, badgeClass) {
+    const icons  = { user:'👤', bot:'🐳', sys:'ℹ️', err:'⚠️' };
+    const labels = { user:'你', bot:'Codewhale', sys:'系统', err:'错误' };
+    const div = document.createElement('div');
+    div.className = `msg ${role}`;
+    const badge = badgeClass ? `<span class="badge ${badgeClass}">${badgeClass.toUpperCase()}</span>` : '';
+    div.innerHTML = `
+      <div class="msg-avatar">${icons[role] || '?'}</div>
+      <div class="msg-body">
+        <div class="msg-meta">${labels[role] || role} ${badge}<span style="font-size:10px;color:var(--muted)">${ts()}</span></div>
+        <div class="msg-content"></div>
+      </div>`;
+    chat.appendChild(div);
+    const el = div.querySelector('.msg-content');
+    el.textContent = text;          // ← 修复1：确保文字立即填入
+    chat.scrollTop = chat.scrollHeight;
+    return el;
+}
+
+async function apiFetch(method, url, body) {
+    const opts = { method, headers: { 'Content-Type': 'application/json' } };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    const r = await fetch(url, opts);
+    let data;
+    try { data = await r.json(); } catch { data = {}; }
+    if (!r.ok) throw new Error(`${r.status}: ${JSON.stringify(data)}`);
+    return data;
+}
+
+// ── 模式切换（Plan / Agent / YOLO）─────────────────────────────
+function setMode(mode, silent = false) {
+    if (!silent && currentMode === mode) {
+        // 再次点击取消模式，回到默认（plan）
+        currentMode = 'plan';
+        document.querySelectorAll('.mode-pill').forEach(p => p.className = 'mode-pill');
+        document.getElementById('pill-plan').className = 'mode-pill active-plan';
+        updateModeIndicator('plan');
+        sendModeCmd('plan');
+        return;
+    }
+    currentMode = mode;
+    document.querySelectorAll('.mode-pill').forEach(p => p.className = 'mode-pill');
+    document.getElementById(`pill-${mode}`).className = `mode-pill active-${mode}`;
+    updateModeIndicator(mode);
+    if (!silent && threadId) sendModeCmd(mode);
+}
+
+function updateModeIndicator(mode) {
+    const colors = { plan: 'var(--green)', agent: 'var(--blue)', yolo: 'var(--yellow)' };
+    modeIndicator.style.display = '';
+    modeIndicator.textContent = mode.toUpperCase() + ' 模式';
+    modeIndicator.style.borderColor = colors[mode] || 'var(--border)';
+    modeIndicator.style.color = colors[mode] || 'var(--muted)';
+}
+
+async function sendModeCmd(mode) {
+    if (!threadId || busy) return;
+    const cmd = mode ? `/${mode}` : '/default';
+    try {
+        await apiFetch('POST', `/api/threads/${threadId}/turns`, { prompt: cmd });
+        addMsg('sys', `已切换到 ${mode ? mode.toUpperCase() : '默认'} 模式`);
+    } catch(e) {
+        addMsg('err', `模式切换失败：${e.message}`);
+    }
+}
+
+// ── 初始化 ───────────────────────────────────────────────────────
+async function init() {
+    setStatus('连接中...', 'busy');
+    try {
+        await apiFetch('GET', '/api/health');
+        await newThread();
+    } catch(e) {
+        setStatus('连接失败', 'error');
+        addMsg('err', '无法连接 CodeWhale，请确认 codewhale serve --http 已启动。\n' + e.message);
+    }
+}
+
+async function newThread() {
+    if (sseAbort) { sseAbort.abort(); sseAbort = null; }
+    threadId = null; botMsgEl = null; busy = false; pendingApproval = null; lastSeq = 0;
+    setStatus('创建对话...', 'busy');
+    try {
+        const data = await apiFetch('POST', '/api/threads', {});
+        threadId = data.id;
+        threadLabel.textContent = `${threadId.slice(0, 20)}...`;
+        chat.innerHTML = '';
+        addMsg('sys', `新对话已就绪（${threadId}）`);
+        setStatus('就绪');
+        dot.className = 'dot';
+        sendBtn.disabled = false;
+        // 激活默认模式显示
+        setMode(currentMode, true); // true = 静默，不发命令（CodeWhale 默认就是 plan）
+    } catch(e) {
+        setStatus('创建失败', 'error');
+        addMsg('err', '创建对话失败：' + e.message);
+    }
+}
+
+// ── 发消息 ───────────────────────────────────────────────────────
+async function sendText() {
+    const text = input.value.trim();
+    if (!text || busy || !threadId) return;
+    input.value = ''; autoResize();
+
+    // 修复1：用户消息立即显示在界面上
+    addMsg('user', text, currentMode);
+    setBusy(true);
+
+    try {
+        const turn = await apiFetch('POST', `/api/threads/${threadId}/turns`, { prompt: text });
+        currentTurnId = turn.id;
+        console.log('[Turn]', turn.id, 'lastSeq before listen:', lastSeq);
+
+        rawText = '';
+        botMsgEl = addMsg('bot', '');
+        botMsgEl.classList.add('cursor');
+        setStatus('等待响应...', 'busy');
+
+        // 从上一轮结束后的序号+1开始，避免重播历史事件
+        await listenSSE(lastSeq);
+    } catch(e) {
+        addMsg('err', '发送失败：' + e.message);
+        if (botMsgEl) botMsgEl.classList.remove('cursor');
+        setBusy(false);
+    }
+}
+
+function sendCmd(cmd) { input.value = cmd; sendText(); }
+
+// ── SSE 接收 ─────────────────────────────────────────────────────
+async function listenSSE(sinceSeq) {
+    sseAbort = new AbortController();
+    let buffer = '';
+
+    try {
+        const resp = await fetch(`/api/threads/${threadId}/events?since_seq=${sinceSeq}`, {
+            signal: sseAbort.signal,
+            headers: { 'Accept': 'text/event-stream', 'Cache-Control': 'no-cache' }
+        });
+        if (!resp.ok) throw new Error('SSE 连接失败 ' + resp.status);
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            buffer += decoder.decode(value, { stream: true });
+            const parts = buffer.split('\n\n');
+            buffer = parts.pop();
+
+            for (const part of parts) {
+                if (!part.trim() || part.startsWith(':')) continue;
+                const lines = part.split('\n');
+                let dataStr = '';
+                for (const line of lines) {
+                    if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+                }
+                if (!dataStr) continue;
+                let ev;
+                try { ev = JSON.parse(dataStr); } catch { continue; }
+
+                // 更新已收到的最大序号，下次从这里继续
+                if (ev.seq != null && ev.seq > lastSeq) lastSeq = ev.seq;
+
+                const done2 = handleEvent(ev);
+                if (done2) { reader.cancel(); break; }
+            }
+        }
+    } catch(e) {
+        if (e.name === 'AbortError') return;
+        console.error('SSE error:', e);
+        addMsg('err', 'SSE 连接中断：' + e.message);
+    } finally {
+        if (botMsgEl) {
+            botMsgEl.classList.remove('cursor');
+            // 如果 turn.completed 没触发（连接异常断开）也尝试渲染
+            if (rawText && !botMsgEl.classList.contains('md-body')) {
+                renderMarkdown(botMsgEl, rawText);
+            }
+        }
+        setBusy(false);
+        setStatus('就绪');
+        sseAbort = null;
+        rawText = '';
+    }
+}
+
+// 处理单条 SSE 事件，返回 true 表示流已结束
+function handleEvent(ev) {
+    const event   = ev.event   || '';
+    const payload = ev.payload || {};
+    console.log('[SSE]', event, payload);
+
+    // 流式文字：累积到 rawText，流式阶段用 textContent 显示（快速不卡），完成后渲染 markdown
+    if (event === 'item.delta' && payload.kind === 'agent_message') {
+        if (botMsgEl) {
+            rawText += (payload.delta || '');
+            botMsgEl.textContent = rawText;   // 流式期间纯文本，保持流畅
+            chat.scrollTop = chat.scrollHeight;
+            setStatus('接收中...', 'busy');
+        }
+    }
+
+    // 工具调用开始
+    if (event === 'item.started' && payload.kind === 'tool_call') {
+        const blk = document.createElement('div');
+        blk.className = 'tool-block';
+        blk.innerHTML = `<div class="tool-name">🔧 ${payload.tool_name || '工具调用'}</div>` +
+            (payload.tool_input ? `<div class="tool-args">${JSON.stringify(payload.tool_input, null, 2).slice(0, 200)}</div>` : '');
+        botMsgEl?.parentElement?.appendChild(blk);
+        chat.scrollTop = chat.scrollHeight;
+    }
+
+    // ── 修复2：审批确认机制 ──────────────────────────────────────
+    if (event === 'approval.required') {
+        showApproval(payload);
+    }
+
+    // Turn 完成：渲染 markdown，并检测输出文件
+    if (event === 'turn.completed') {
+        if (botMsgEl && rawText) {
+            botMsgEl.classList.remove('cursor');
+            renderMarkdown(botMsgEl, rawText);
+            // 检测回复中是否提到了输出文件路径，生成下载卡片
+            detectAndShowFiles(rawText, botMsgEl.parentElement);
+            chat.scrollTop = chat.scrollHeight;
+        }
+        return true;
+    }
+
+    // Turn 生命周期（失败/中断）
+    if (event === 'turn.lifecycle') {
+        const status = payload.status;
+        if (status === 'failed') {
+            addMsg('err', '执行失败：' + (payload.error || '未知错误'));
+            return true;
+        }
+        if (status === 'interrupted' || status === 'canceled') return true;
+    }
+
+    return false;
+}
+
+// ── 修复2：显示审批确认卡片 ──────────────────────────────────────
+function showApproval(payload) {
+    const approvalId = payload.approval_id || payload.id || '';
+    const title      = payload.title       || '操作需要确认';
+    const detail     = payload.detail      || payload.description || JSON.stringify(payload, null, 2);
+
+    // 如果还没有 bot 气泡就创建一个
+    if (!botMsgEl) { botMsgEl = addMsg('bot', ''); }
+
+    const card = document.createElement('div');
+    card.className = 'approval-card';
+    card.innerHTML = `
+      <div class="approval-header">⚠️ 需要您的确认</div>
+      <div class="approval-body">${escHtml(title)}\n\n${escHtml(detail)}</div>
+      <div class="approval-actions">
+        <button class="btn-approve" onclick="respondApproval('${approvalId}', true,  this.closest('.approval-card'))">✅ 同意执行</button>
+        <button class="btn-reject"  onclick="respondApproval('${approvalId}', false, this.closest('.approval-card'))">❌ 拒绝</button>
+      </div>`;
+    botMsgEl.parentElement.appendChild(card);
+    chat.scrollTop = chat.scrollHeight;
+
+    pendingApproval = { turnId: currentTurnId, approvalId, card };
+    setStatus('等待您的确认...', 'busy');
+}
+
+async function respondApproval(approvalId, approved, card) {
+    card.classList.add('resolved');
+    const resultDiv = document.createElement('div');
+    resultDiv.className = 'approval-result';
+    resultDiv.textContent = approved ? '✅ 您已同意，继续执行...' : '❌ 您已拒绝此操作';
+    card.appendChild(resultDiv);
+
+    try {
+        // 向 CodeWhale 发送审批响应
+        await apiFetch('POST', `/api/threads/${threadId}/turns/${currentTurnId}/respond`, {
+            approval_id: approvalId,
+            approved
+        });
+    } catch(e) {
+        // 有些版本用不同的端点，兜底尝试 interrupt
+        if (!approved) {
+            try { await apiFetch('POST', `/api/threads/${threadId}/turns/${currentTurnId}/interrupt`, {}); } catch {}
+        }
+        console.warn('respond endpoint error:', e.message);
+    }
+
+    pendingApproval = null;
+}
+
+// ── 文件检测与下载卡片 ───────────────────────────────────────────
+// 支持的文件扩展名
+const FILE_EXT_ICON = {
+    pdf:'📄', docx:'📝', doc:'📝', xlsx:'📊', xls:'📊',
+    pptx:'📋', ppt:'📋', txt:'📃', md:'📃', csv:'📊',
+    zip:'🗜️', rar:'🗜️', py:'🐍', js:'📜', html:'🌐',
+    png:'🖼️', jpg:'🖼️', jpeg:'🖼️', gif:'🖼️', mp4:'🎬',
+};
+
+function fileIcon(name) {
+    const ext = (name.split('.').pop() || '').toLowerCase();
+    return FILE_EXT_ICON[ext] || '📁';
+}
+
+function fmtSize(bytes) {
+    if (!bytes) return '';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+    return (bytes/1024/1024).toFixed(1) + ' MB';
+}
+
+// 从文本中提取 Windows/Unix 文件路径（重点匹配 .ext 结尾）
+function extractFilePaths(text) {
+    // 只匹配 Windows 绝对路径：C:\...\file.ext
+    const pat = /[A-Za-z]:[\\\/][\w\\\/\u4e00-\u9fa5 ._-]+\.(\w{2,5})/g;
+    const found = new Set();
+    let m;
+    while ((m = pat.exec(text)) !== null) {
+        const p = m[0].trim();
+        if (p.length > 4) found.add(p);
+    }
+    return [...found];
+}
+
+async function detectAndShowFiles(text, container) {
+    const paths = extractFilePaths(text);
+    if (paths.length === 0) return;
+
+    // 去重，过滤明显不是文件的误匹配
+    const unique = [...new Set(paths)].slice(0, 6);
+
+    for (const filePath of unique) {
+        const fileName = filePath.replace(/.*[\\\/]/, '');
+        // 通过 bridge 请求文件信息（bridge 需要 /api/file 端点，见下方说明）
+        // 先直接生成下载链接卡片，bridge 端点提供下载
+        const encoded = encodeURIComponent(filePath);
+        const downloadUrl = `/api/file?path=${encoded}`;
+
+        const card = document.createElement('a');
+        card.className = 'file-card';
+        card.href = downloadUrl;
+        card.download = fileName;
+        card.target = '_blank';
+        card.innerHTML = `
+          <span class="file-icon">${fileIcon(fileName)}</span>
+          <div class="file-info">
+            <div class="file-name">${escHtml(fileName)}</div>
+            <div class="file-meta">${escHtml(filePath)}</div>
+          </div>
+          <span class="file-dl-icon">⬇️</span>`;
+        container.appendChild(card);
+    }
+    chat.scrollTop = chat.scrollHeight;
+}
+
+function escHtml(str) {
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── 停止 ─────────────────────────────────────────────────────────
+async function stopTurn() {
+    if (sseAbort) { sseAbort.abort(); sseAbort = null; }
+    if (threadId && currentTurnId) {
+        try { await apiFetch('POST', `/api/threads/${threadId}/turns/${currentTurnId}/interrupt`, {}); } catch {}
+    }
+    if (botMsgEl) botMsgEl.classList.remove('cursor');
+    setBusy(false);
+    setStatus('已手动停止');
+}
+
+function setBusy(v) {
+    busy = v;
+    sendBtn.disabled = v;
+    stopBtn.style.display = v ? 'block' : 'none';
+}
+
+function autoResize() {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+}
+
+input.addEventListener('input', autoResize);
+input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendText(); }
+});
+
+init();
+</script>
+</body>
+</html>
